@@ -6,7 +6,7 @@ The [one-page product brief](BRIEF.pdf) explains what I’d launch and how I’d
 
 ## Run it locally
 
-Tested with Node.js 22.23.4 and npm 10.9.9. Run these commands from the repository root.
+Use Node.js 22.x (at least 22.18.0), 24.x, or 26 and later. I tested with Node.js 22.23.4 and npm 10.9.9. Run these commands from the repository root.
 
 ```sh
 npm ci
@@ -78,13 +78,18 @@ I had Codex interleave 100 copies of the feed with distinct event, order and cus
 | Median run time | 161 ms | 729 ms |
 | Median peak process memory | 60.4 MiB | 96.3 MiB |
 
-Nothing failed in nine runs per size on Windows with Node.js 22.23.4. **Writing files one at a time took the longest.** In separate measurements at 100×, writing the files took 372 ms and rendering them took 107 ms. The notification rules took just 11 ms. I’d start by writing a few files in parallel and checking that all 700 still match the original output.
+All nine runs at each size succeeded on Windows with Node.js 22.23.4. **Writing files one at a time took the longest.** In separate measurements at 100×, file writes took 372 ms, HTML rendering took 107 ms and notification decisions took 11 ms.
+
+The 100× run still covered just seven days. The replay loads the whole file into memory and checks every order at the end of each day, even after the originals ship. As the order history grows, I’d limit that daily check to orders that changed.
+
+For live email, I’d tackle duplicate sends first. The replay keeps state in memory, so a restart could send a family the same update twice. I’d save each update’s delivery status so retries could skip messages already sent.
 
 ## Scope and limits
 
-The benchmark adds orders over the same seven days. With a longer history, I’d watch memory use and the cost of revisiting every order each day. The current replay loads the entire file at once.
+I trusted the supplied event structure so I could focus on the rules. Codex reproduced two cases with modified events that I’d check for in a live feed.
 
-I trusted the supplied event structure and kept state in memory so I could focus on the rules. For live delivery I’d validate each event and store which messages had already gone out so a restart wouldn’t send them again.
+- A single event dated June 2027 caused four days of progress on another order to appear in one June digest. I’d set aside future-dated events for review before they can delay other families’ updates.
+- When we counted two items but digitized three, the digest said “3 of 2 items digitized.” I’d hold that progress update and ask the floor team to check the count.
 
 ## Time spent
 
