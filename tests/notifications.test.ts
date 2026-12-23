@@ -5,7 +5,7 @@ import { getOrderNotifications } from "../src/notifications.ts";
 const events = deduplicateEvents(readEvents());
 
 function notifiedIds(arrivals: OrderEvent[]) {
-  return getOrderNotifications(arrivals).map(({ event }) => event.event_id);
+  return getOrderNotifications(arrivals).immediate.map(({ event }) => event.event_id);
 }
 
 test("announces order and item updates in arrival order", () => {
@@ -24,7 +24,7 @@ test("announces order and item updates in arrival order", () => {
 
 test("matches each immediate message to the milestone the family reached", () => {
   const order = events.filter(event => event.order_id === "ord_2001");
-  const messages = getOrderNotifications(order).map(update => update.message);
+  const messages = getOrderNotifications(order).immediate.map(update => update.message);
 
   expect(messages).toEqual([
     expect.stringMatching(/received your box/i),
@@ -84,7 +84,7 @@ const digitizations = events.filter(event => event.type === "item_digitized");
 const wedding = digitizations.find(event => event.event_id === "evt_0009")!;
 
 test("reports a current item problem immediately without waiting for another event", () => {
-  const [alert] = getOrderNotifications([repair]);
+  const [alert] = getOrderNotifications([repair]).immediate;
 
   expect(alert.event.event_id).toBe("evt_0005");
   expect(alert.message).toContain("Wedding");
@@ -93,7 +93,7 @@ test("reports a current item problem immediately without waiting for another eve
 });
 
 test("explains an unplayable VHS without inventing a label or promising a repair", () => {
-  const [alert] = getOrderNotifications([mold]);
+  const [alert] = getOrderNotifications([mold]).immediate;
 
   expect(alert.message).toMatch(/VHS/);
   expect(alert.message).toMatch(/mold/i);
@@ -132,7 +132,7 @@ test("an older success cannot resolve a newer problem", () => {
 
 test("immediately combines recovery and completion when the final tape succeeds", () => {
   const throughRecovery = readEvents().slice(0, 27);
-  const update = getOrderNotifications(deduplicateEvents(throughRecovery)).at(-1)!;
+  const update = getOrderNotifications(deduplicateEvents(throughRecovery)).immediate.at(-1)!;
 
   expect(update.event.event_id).toBe("evt_0009");
   expect(update.message).toContain("Wedding");
@@ -142,7 +142,7 @@ test("immediately combines recovery and completion when the final tape succeeds"
 });
 
 test("recovery alone never implies the whole order is complete", () => {
-  const updates = getOrderNotifications([repair, wedding]);
+  const updates = getOrderNotifications([repair, wedding]).immediate;
 
   expect(updates[1].message).toContain("Wedding");
   expect(updates[1].message).not.toMatch(/all|complet|ready/i);
@@ -160,7 +160,7 @@ const ready = events.find(event => event.event_id === "evt_0011")!;
 const otherTape = digitizations.find(event => event.event_id === "evt_0003")!;
 
 test("a later item in the feed cannot make an earlier recovery announce completion", () => {
-  const updates = getOrderNotifications([twoItems, repair, wedding, otherTape]);
+  const updates = getOrderNotifications([twoItems, repair, wedding, otherTape]).immediate;
 
   expect(updates.map(({ event }) => event.event_id)).toEqual(["evt_0005", "evt_0009"]);
   expect(updates[1].message).not.toMatch(/all 2|complet/i);
@@ -168,7 +168,7 @@ test("a later item in the feed cannot make an earlier recovery announce completi
 
 test("recovering one tape cannot complete the order while another tape has a problem", () => {
   const otherIssue = { ...repair, event_id: "other_issue", data: mold.data };
-  const updates = getOrderNotifications([twoItems, repair, otherIssue, wedding]);
+  const updates = getOrderNotifications([twoItems, repair, otherIssue, wedding]).immediate;
 
   expect(updates.map(({ event }) => event.event_id)).toEqual(["evt_0005", "other_issue", "evt_0009"]);
   expect(updates[2].message).toContain("Wedding");
@@ -177,7 +177,7 @@ test("recovering one tape cannot complete the order while another tape has a pro
 
 test("the ready message explains playback trouble without claiming a final count", () => {
   const issue = { ...repair, data: mold.data };
-  const updates = getOrderNotifications([twoItems, otherTape, issue, ready]);
+  const updates = getOrderNotifications([twoItems, otherTape, issue, ready]).immediate;
 
   expect(updates.at(-1)?.message).toMatch(/ready to view/i);
   expect(updates.at(-1)?.message).not.toMatch(/\d+ of \d+/i);
@@ -188,7 +188,7 @@ test("a delayed success avoids a zero count at readiness and a stale completion 
   const oneItem = { ...twoItems, data: { counts: { VHS: 1 } } };
   const issue = { ...repair, data: { ...repair.data, reason: mold.data.reason } };
 
-  const updates = getOrderNotifications([oneItem, issue, ready, wedding]);
+  const updates = getOrderNotifications([oneItem, issue, ready, wedding]).immediate;
 
   expect(updates[1].message).toMatch(/ready to view/i);
   expect(updates[1].message).toMatch(/mold/i);
@@ -206,7 +206,7 @@ test("blank labels on a retry and recovery preserve the original tape name", () 
   };
   const recovery = { ...wedding, data: { ...wedding.data, label: "" } };
 
-  const updates = getOrderNotifications([repair, retry, ready, recovery]);
+  const updates = getOrderNotifications([repair, retry, ready, recovery]).immediate;
 
   expect(updates.map(({ event }) => event.event_id)).toEqual(["evt_0005", "evt_0011", "evt_0009"]);
   expect(updates[1].message).toContain("Wedding");
@@ -216,7 +216,7 @@ test("blank labels on a retry and recovery preserve the original tape name", () 
 });
 
 test("the ready message leaves out a resolved issue", () => {
-  const updates = getOrderNotifications([twoItems, otherTape, repair, wedding, ready]);
+  const updates = getOrderNotifications([twoItems, otherTape, repair, wedding, ready]).immediate;
 
   expect(updates.at(-1)?.message).toMatch(/ready to view/i);
   expect(updates.at(-1)?.message).not.toMatch(/repair|break|Wedding/i);
@@ -225,7 +225,7 @@ test("the ready message leaves out a resolved issue", () => {
 test("a late repair report explains the issue once without reopening the ready order", () => {
   const retry = { ...repair, event_id: "another_report" };
   const readyAgain = { ...ready, event_id: "another_ready" };
-  const updates = getOrderNotifications([ready, repair, retry, wedding, readyAgain]);
+  const updates = getOrderNotifications([ready, repair, retry, wedding, readyAgain]).immediate;
 
   expect(updates.map(({ event }) => event.event_id)).toEqual(["evt_0011", "evt_0005", "evt_0009"]);
   expect(updates[1].message).toContain("began a repair");
@@ -242,7 +242,7 @@ test("explains an unreported playback failure after readiness unless the tape su
 
 test("a missing item outcome prevents a final count in the ready message", () => {
   const issue = { ...repair, data: mold.data };
-  const updates = getOrderNotifications([twoItems, issue, ready]);
+  const updates = getOrderNotifications([twoItems, issue, ready]).immediate;
 
   expect(updates.at(-1)?.message).toMatch(/mold/i);
   expect(updates.at(-1)?.message).not.toMatch(/of 2/);
@@ -267,7 +267,7 @@ test("reports both tape recoveries but announces order completion only once", ()
     occurred_at: "2026-12-03T22:00:00Z",
   };
 
-  const updates = getOrderNotifications([twoItems, otherTape, repair, wedding, secondRepair, secondRecovery]);
+  const updates = getOrderNotifications([twoItems, otherTape, repair, wedding, secondRepair, secondRecovery]).immediate;
   const recoveries = updates.filter(update => update.event.type === "item_digitized");
 
   expect(recoveries.map(update => update.event.event_id)).toEqual(["evt_0009", "second_recovery"]);

@@ -7,9 +7,20 @@ const itemsByOrder = getDigitizedItemsByOrder(uniqueEvents);
 
 console.log(`Read ${events.length} events from events.json. ${uniqueEvents.length} unique events.`);
 for (const [orderId, items] of itemsByOrder) {
-  console.log(`${orderId}: ${items.size} items digitized`);
+  console.log(`${orderId}: ${items.size} distinct items with digitization events`);
 }
 
-for (const { event, message } of getOrderNotifications(uniqueEvents)) {
+const { immediate, digests } = getOrderNotifications(uniqueEvents);
+for (const { event, message } of immediate) {
   console.log(`Immediate [${event.order_id} / ${event.event_id}] ${message}`);
+}
+
+for (const { date, orderId, kind, inventory, digitized, totalItems } of digests) {
+  const details: string[] = [];
+  if (inventory) details.push(`${totalItems} counted`);
+  if (digitized > 0) {
+    const total = totalItems === undefined ? "" : ` of ${totalItems}`;
+    details.push(`${digitized}${total} digitized`);
+  }
+  console.log(`Digest [${date} / ${orderId}] ${kind} (${details.join(", ")})`);
 }
