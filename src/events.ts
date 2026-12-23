@@ -29,3 +29,35 @@ export function readEvents(): OrderEvent[] {
   // The array is in arrival order. Sorting by occurred_at would hide late events.
   return JSON.parse(json) as OrderEvent[];
 }
+
+export function deduplicateEvents(events: OrderEvent[]): OrderEvent[] {
+  const eventsById = new Map<string, OrderEvent>();
+
+  for (const event of events) {
+    if (!eventsById.has(event.event_id)) {
+      eventsById.set(event.event_id, event);
+    }
+  }
+
+  return [...eventsById.values()];
+}
+
+export function getDigitizedItemsByOrder(events: OrderEvent[]): Map<string, Set<string>> {
+  const itemsByOrder = new Map<string, Set<string>>();
+
+  for (const event of events) {
+    if (event.type !== "item_digitized") {
+      continue;
+    }
+
+    // Item IDs are reused across orders, so each order needs its own set.
+    let items = itemsByOrder.get(event.order_id);
+    if (!items) {
+      items = new Set<string>();
+      itemsByOrder.set(event.order_id, items);
+    }
+    items.add(event.data.item_id);
+  }
+
+  return itemsByOrder;
+}
